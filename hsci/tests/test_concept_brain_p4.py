@@ -4,8 +4,7 @@ from hsci.concept_brain.p3 import execute, programs, split
 from hsci.concept_brain.p4 import VersionSpace, ConceptRegistry, evaluate, input_grid
 
 def test_partition_and_active_choice():
-    ps=(('x',),('y',),('add',('x',),('y',))
-    ps=(('x',),('y',),('add',('x',),('y',)) if False else (('x',),('y',),('add',('x',),('y',)),('mul',('x',),('y',)))
+    ps=(('x',),('y',),('add',('x',),('y',)),('mul',('x',),('y',)))
     s=VersionSpace(ps,input_grid(2))
     q=s.choose('active',__import__('random').Random(7))
     counts=s.partition(q)
