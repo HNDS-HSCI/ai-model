@@ -20,24 +20,23 @@ class ConceptInducer(nn.Module):
         super().__init__()
         self.example = nn.Sequential(nn.Linear(3, width), nn.GELU(),
                                      nn.Linear(width, embedding))
-        self.relation = nn.Sequential(nn.Linear(2 * embedding, width), nn.GELU(),
-                                      nn.Linear(width, embedding), nn.GELU())
-        self.score = nn.Sequential(nn.Linear(2 * embedding, width), nn.GELU(),
-                                   nn.Linear(width, 1))
+        self.query = nn.Sequential(nn.Linear(2, width), nn.GELU(),
+                                   nn.Linear(width, embedding))
+        self.predictor = nn.Sequential(nn.Linear(2 * embedding, width), nn.GELU(),
+                                       nn.Linear(width, 1))
 
     def encode(self, support):
         return self.example(support).mean(dim=1)
 
-    def forward(self, support, query, candidates):
-        # support [B,S,3], query [B,2], candidates [B,K]
+    def predict(self, support, query):
         z = self.encode(support)
-        b, k = candidates.shape
-        raw = torch.cat((query[:, None, :].expand(-1, k, -1),
-                         candidates[..., None]), dim=-1)
-        q = self.example(raw)
-        z = z[:, None, :].expand(b, k, -1)
-        r = self.relation(torch.cat((z, q), dim=-1))
-        return self.score(torch.cat((z, r), dim=-1)).squeeze(-1)
+        q = self.query(query)
+        return self.predictor(torch.cat((z, q), dim=-1)).squeeze(-1)
+
+    def forward(self, support, query, candidates):
+        # Ranking is derived from the learned continuous prediction.
+        pred = self.predict(support, query)
+        return -(candidates - pred[:, None]).square()
 
 
 @dataclass(frozen=True)
@@ -97,7 +96,8 @@ def train(seed=7, epochs=200, batch_size=128, lr=0.001):
     model.train()
     for _ in range(epochs):
         s,q,c,y = batch(train_rules,rng,batch_size)
-        loss = F.cross_entropy(model(s,q,c),y)
+        target = c.gather(1,y[:,None]).squeeze(1)
+        loss = F.mse_loss(model.predict(s,q),target)
         opt.zero_grad()
         loss.backward()
         opt.step()
@@ -109,9 +109,12 @@ def evaluate(model, family, seed=101, n=512, **kwargs):
     rng = random.Random(seed)
     model.eval()
     s,q,c,y = batch(rules({family}),rng,n,**kwargs)
-    pred = model(s,q,c).argmax(-1)
+    scores = model(s,q,c)
+    pred = scores.argmax(-1)
+    truth = c.gather(1,y[:,None]).squeeze(1)
+    mae = (model.predict(s,q)-truth).abs().mean().item()*512
     return {"family":family,"episodes":n,"correct":int((pred==y).sum()),
-            "accuracy":float((pred==y).float().mean()),"chance":1/c.shape[1]}
+            "accuracy":float((pred==y).float().mean()),"mae":mae,"chance":1/c.shape[1]}
 
 
 def main():
