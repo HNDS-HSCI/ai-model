@@ -74,8 +74,11 @@ def episode(rule, rng, support_size=5, scale=512.0, limit=12, k=9):
     # Mix local and global distractors; do not force truth to the median.
     offsets = [d for d in range(-32,33) if d != 0]
     local = [truth+d for d in rng.sample(offsets, min(4,k-1))]
-    pool = [v for v in range(-512,513) if v != truth and v not in local]
-    choices = [truth] + local + rng.sample(pool,k-1-len(local))
+    choices = [truth] + local
+    while len(choices) < k:
+        v = rng.randint(-512,512)
+        if v not in choices:
+            choices.append(v)
     rng.shuffle(choices)
     return support, torch.tensor(q,dtype=torch.float32)/limit,         torch.tensor(choices,dtype=torch.float32)/scale, choices.index(truth)
 
