@@ -63,7 +63,7 @@ def rules(families):
     return out
 
 
-def episode(rule, rng, support_size=5, scale=512.0, limit=12, k=8):
+def episode(rule, rng, support_size=5, scale=512.0, limit=12, k=9):
     """Raw triples only. Candidate distractors are generated without model access."""
     pairs = [(x,y) for x in range(-limit,limit+1)
              for y in range(-limit,limit+1)]
@@ -72,9 +72,11 @@ def episode(rule, rng, support_size=5, scale=512.0, limit=12, k=8):
     support = torch.tensor([[x/limit,y/limit,rule(x,y)/scale] for x,y in s],
                            dtype=torch.float32)
     truth = rule(*q)
-    # Plausible distractors around truth; distinct and shuffled.
-    pool = [truth+d for d in (-16,-12,-8,-6,-4,-3,-2,-1,1,2,3,4,6,8,12,16)]
-    choices = [truth] + rng.sample(pool,k-1)
+    # Balanced positive/negative offsets prevent the target being always interior.
+    if k != 9:
+        raise ValueError("balanced sampler requires nine candidates")
+    offsets = rng.sample((1,2,3,4,6,8,12,16),4)
+    choices = [truth] + [truth + sign*d for d in offsets for sign in (-1,1)]
     rng.shuffle(choices)
     return support, torch.tensor(q,dtype=torch.float32)/limit,         torch.tensor(choices,dtype=torch.float32)/scale, choices.index(truth)
 
