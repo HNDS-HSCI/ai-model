@@ -71,11 +71,11 @@ def episode(rule, rng, support_size=5, scale=512.0, limit=12, k=9):
     support = torch.tensor([[x/limit,y/limit,rule(x,y)/scale] for x,y in s],
                            dtype=torch.float32)
     truth = rule(*q)
-    # Balanced positive/negative offsets prevent the target being always interior.
-    if k != 9:
-        raise ValueError("balanced sampler requires nine candidates")
-    offsets = rng.sample((1,2,3,4,6,8,12,16),4)
-    choices = [truth] + [truth + sign*d for d in offsets for sign in (-1,1)]
+    # Mix local and global distractors; do not force truth to the median.
+    offsets = [d for d in range(-32,33) if d != 0]
+    local = [truth+d for d in rng.sample(offsets, min(4,k-1))]
+    pool = [v for v in range(-512,513) if v != truth and v not in local]
+    choices = [truth] + local + rng.sample(pool,k-1-len(local))
     rng.shuffle(choices)
     return support, torch.tensor(q,dtype=torch.float32)/limit,         torch.tensor(choices,dtype=torch.float32)/scale, choices.index(truth)
 
