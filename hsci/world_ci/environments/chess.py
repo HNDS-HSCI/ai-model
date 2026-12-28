@@ -16,16 +16,9 @@ class ChessWorld:
                   else Relation("not_check", (board.turn,)))
         return State((board.fen(), tuple(board.move_stack)), entities, frozenset(facts))
 
-    def board(self, state):
-        b = chess.Board()
-        for move in state.key[1]:
-            b.push(move)
-        return b
-
     def initial(self, fen=chess.STARTING_FEN):
         board = chess.Board(fen)
         state = self.state(board)
-        self._initial = board.copy(stack=False)
         return State((fen, ()), state.entities, state.relations)
 
     def board(self, state):
